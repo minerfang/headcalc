@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="人頭算帳">
+<meta name="theme-color" content="#131314">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>:root { padding-top: env(safe-area-inset-top, 0px); }</style>
+<title>人頭算帳機</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 版面：上方整桌設定 → 客人卡片一張一列 → 底部固定總額列。固定暗色，啤酒琥珀色只當重點色 */
+:root {
+  --bg: #131314;
+  --card: #1e1f20;
+  --line: #2c2d2f;
+  --fg: #ececee;
+  --muted: #9a9b9f;
+  --accent: #e2b04a;
+  --accent-ink: #1a1408;
+  --danger: #e07a6e;
+  --font: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+  --num: ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--bg); }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 16px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 10px 130px;
+  -webkit-tap-highlight-color: transparent;
+}
+.wrap { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
+h1 span { color: var(--accent); }
+h2 { font-size: 13px; color: var(--muted); margin: 0 0 10px; font-weight: 600; letter-spacing: .08em; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ghost { background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 14px; color: var(--muted); }
+.ghost.warn { border-color: var(--danger); color: var(--danger); }
+
+.settings { background: var(--card); border-radius: 14px; padding: 12px 14px; }
+.settings summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 28px; }
+.settings summary::-webkit-details-marker { display: none; }
+.settings summary::after { content: "▾"; color: var(--muted); font-size: 14px; transition: transform .2s; }
+.settings[open] summary { margin-bottom: 12px; }
+.settings[open] summary::after { transform: rotate(180deg); }
+.s-title { font-size: 13px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.s-sum { flex: 1; min-width: 0; text-align: right; font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings[open] .s-sum { visibility: hidden; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.inp { display: flex; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; min-height: 44px; }
+.inp input { flex: 1; min-width: 0; width: 100%;background: transparent; border: 0; color: var(--fg); font: 600 18px var(--num); font-variant-numeric: tabular-nums; padding: 8px 0; outline: none; }
+.inp i { font-style: normal; color: var(--muted); font-size: 14px; }
+.chips { display: flex; gap: 6px; margin-top: 6px; }
+.chips button { flex: 1; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 0; font-size: 14px; color: var(--muted); }
+.chips button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+
+.sample { font-size: 13px; color: var(--accent); background: rgba(226,176,74,.1); border-radius: 10px; padding: 8px 12px; }
+
+.guests { display: grid; gap: 10px; }
+.g { background: var(--card); border-radius: 14px; padding: 12px 14px; display: grid; gap: 10px; }
+.g-top { display: flex; align-items: center; gap: 10px; }
+.g-name { width: 64px; background: transparent; border: 0; border-bottom: 1px dashed var(--line); color: var(--fg); font: 700 18px var(--font); padding: 2px 0; outline: none; }
+.g-sum { margin-left: auto; text-align: right; font: 700 22px var(--num); font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; }
+.g-sum small { font-size: 13px; color: var(--muted); font-weight: 500; margin-left: 2px; }
+.del { background: transparent; color: var(--muted); font-size: 18px; width: 32px; height: 32px; border-radius: 8px; }
+.g-row { display: grid; grid-template-columns: auto minmax(0, 1fr);gap: 10px; align-items: end; }
+.lbl { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.step { display: flex; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; height: 44px; }
+.step button { width: 42px; height: 100%; background: transparent; font-size: 22px; color: var(--accent); }
+.step .ex { width: 44px; min-width: 0; height: 100%; background: transparent; border: 0; color: var(--fg); text-align: center; font: 700 18px var(--num); font-variant-numeric: tabular-nums; outline: none; padding: 0; }
+.step .ex:focus { background: var(--card); border-radius: 6px; }
+.plus { flex: none; width: 34px; height: 32px; margin-right: 6px; border-radius: 8px; background: var(--card); color: var(--accent); font-size: 18px; font-weight: 700; }
+.g-break {font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.5; }
+.g-break b { color: var(--fg); font-weight: 600; }
+.add { background: transparent; border: 1px dashed var(--line); border-radius: 14px; padding: 14px; color: var(--muted); font-size: 15px; }
+
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  background: #19191b; border-top: 1px solid var(--line);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+}
+.bar-in { max-width: 560px; margin: 0 auto; display: grid; gap: 4px; }
+.stats { display: flex; gap: 12px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.stats::-webkit-scrollbar { display: none; }
+.stats b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.total-row { display: flex; align-items: center; gap: 10px; }
+.total { flex: 1; min-width: 0; }
+.total .k { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.total .v { font: 800 24px var(--num); font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.15; }
+.total .v small { font-size: 13px; color: var(--muted); font-weight: 500; margin-left: 2px; }
+.total .full { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.copy { background: var(--accent); color: var(--accent-ink); font-weight: 700; border-radius: 10px; padding: 7px 12px; font-size: 14px; white-space: nowrap; }
+.copy .vi { font-size: 10px; }
+/* 手機打字時鍵盤會把底部列推上來擋住輸入格，打字中先藏起來 */
+@media (pointer: coarse) { body.typing .bar { display: none; } }
+.vi { display: block; font-size: 11px; color: var(--muted); font-weight: 400; letter-spacing: 0; margin-top: 1px; }
+h1 .vi { color: var(--muted); font-size: 12px; }
+.vi-in { font-size: .85em; color: var(--muted); font-weight: 400; letter-spacing: 0; }
+.copy .vi, .ghost .vi { font-size: 11px; font-weight: 500; color: inherit; opacity: .8; }
+.unit { margin: 12px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 4; background: var(--bg); display: flex; gap: 8px; overflow-x: auto; padding-block: 6px; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; display: grid; gap: 2px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; min-width: 88px; }
+.tab b { font-size: 14px; white-space: nowrap; }
+.tab span { font: 600 13px var(--num); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.tab.on { border-color: var(--accent); }
+.tab.on span { color: var(--accent); }
+.tab.new { border-style: dashed; color: var(--muted); font-size: 14px; align-content: center; }
+.tbl-head { display: flex; align-items: flex-end; gap: 10px; }
+.tname { flex: 1; min-width: 0; }
+.tname input { font-family: var(--font); }
+.tname label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tbl-head { align-items: center; }
+.close-btn { flex: none; background: transparent; border: 1px solid var(--accent); color: var(--accent); border-radius: 10px; padding: 6px 12px; min-height: 44px; font-size: 14px; font-weight: 600; }
+.close-btn.warn { background: var(--accent); color: var(--accent-ink); }
+.close-btn .vi { color: inherit; opacity: .8; }
+.closed { display: grid; gap: 8px; margin-top: 8px; }
+.closed-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.closed-head h2 { margin: 0; }
+.c-row { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.c-row .c-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.c-row .c-name small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.c-row .c-total { font: 700 16px var(--num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.c-row button { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.closed-sum { text-align: right; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.closed-sum b { color: var(--fg); }
+.split { background: var(--card); border-radius: 14px; padding: 14px; display: grid; gap: 12px; }
+.sw { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+.sw input { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; flex: none; }
+.split-body { display: grid; gap: 10px; }
+.split-body .chips { margin-top: 0; }
+.split-body .chips button { padding: 6px 2px; }
+.split-body .chips .vi { color: inherit; opacity: .75; font-size: 10px; }
+.split-res { font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.5; }
+.split-res b { font: 800 24px var(--num); color: var(--accent); }
+.split-res small { font-size: 12px; }
+.total .per { font-size: 12px; color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+#copybox { width: 100%; height: 120px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+@media (prefers-reduced-motion: no-preference) { .g-sum, .total .v { transition: color .2s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>人頭<span>算帳</span><span class="vi">Tính tiền theo đầu người</span></h1>
+    <button class="ghost" id="reset" type="button"></button>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="桌子"></nav>
+
+  <div class="tbl-head">
+    <div class="field tname">
+      <label for="tname">桌名<span class="vi">Tên bàn</span></label>
+      <div class="inp"><input id="tname" placeholder="桌名 Tên bàn"></div>
+    </div>
+    <button class="close-btn" id="close" type="button"></button>
+  </div>
+
+  <details class="settings" id="setBox">
+    <summary><span class="s-title">整桌設定 <span class="vi-in">Cài đặt cả bàn</span></span><span class="s-sum" id="setSum"></span></summary>
+    <div class="grid">
+      <div class="field">
+        <label for="head">人頭費（每人）<span class="vi">Phí mỗi người</span></label>
+        <div class="inp"><input id="head" inputmode="decimal"><i>萬</i></div>
+      </div>
+      <div class="field">
+        <label for="incl">人頭含啤酒<span class="vi">Bia đã bao gồm</span></label>
+        <div class="inp"><input id="incl" inputmode="numeric"><i>罐 lon</i></div>
+      </div>
+      <div class="field">
+        <label for="beer">超喝每罐<span class="vi">Giá mỗi lon thêm</span></label>
+        <div class="inp"><input id="beer" inputmode="decimal"><i>萬</i></div>
+        <div class="chips" data-for="beer"><button type="button" data-v="8">8</button><button type="button" data-v="9">9</button><button type="button" data-v="10">10</button></div>
+      </div>
+      <div class="field">
+        <label for="pct">餐點加成<span class="vi">Phụ thu đồ ăn</span></label>
+        <div class="inp"><input id="pct" inputmode="decimal"><i>%</i></div>
+        <div class="chips" data-for="pct"><button type="button" data-v="10">10</button><button type="button" data-v="15">15</button><button type="button" data-v="20">20</button></div>
+      </div>
+    </div>
+    <p class="unit">金額單位：1 萬 = 10,000 ₫（300 萬 = 3,000,000 ₫）<br><span class="vi-in">Đơn vị: 1 萬 = 10,000 ₫</span></p>
+  </details>
+
+  <section class="split">
+    <label class="sw" for="split"><input type="checkbox" id="split"><span>整間平均分攤<span class="vi">Chia đều cả phòng</span></span></label>
+    <div class="split-body" id="splitBody" hidden>
+      <div class="chips" id="roundChips">
+        <button type="button" data-r="none">不進位<span class="vi">Giữ nguyên</span></button>
+        <button type="button" data-r="k">進位到千<span class="vi">Tròn 1.000₫</span></button>
+        <button type="button" data-r="w">進位到萬<span class="vi">Tròn 10.000₫</span></button>
+      </div>
+      <div class="split-res" id="splitRes"></div>
+    </div>
+  </section>
+
+  <div class="sample" id="sample" hidden>目前是範例數字。按右上「清空這桌」後開始算。<br><span class="vi-in">Đây là số liệu mẫu. Nhấn “Xóa bàn này” để bắt đầu tính.</span></div>
+
+  <section class="guests" id="guests"></section>
+  <button class="add" id="add" type="button">＋ 加一位客人 <span class="vi-in">Thêm khách</span></button>
+
+  <section class="closed" id="closedSec" hidden>
+    <div class="closed-head">
+      <h2>今天已結帳 <span class="vi-in">Đã thanh toán</span></h2>
+      <button class="ghost" id="clearClosed" type="button"></button>
+    </div>
+    <div id="closedList"></div>
+    <div class="closed-sum" id="closedSum"></div>
+  </section>
+</div>
+
+<div class="bar">
+  <div class="bar-in">
+    <div class="total-row">
+      <div class="total">
+        <div class="k">總額 <span class="vi-in">Tổng cộng</span> <span class="full" id="totalFull">0</span></div>
+        <div class="v" id="total">0<small>萬</small></div>
+        <div class="per" id="perLine" hidden></div>
+      </div>
+      <button class="copy" id="copy" type="button"></button>
+    </div>
+    <div class="stats">
+      <span><b id="sN">0</b> 人 <span class="vi-in">người</span></span>
+      <span>含啤酒 <span class="vi-in">bia bao gồm</span> <b id="sIncl">0</b></span>
+      <span>超喝 <span class="vi-in">bia thêm</span> <b id="sExtra">0</b></span>
+      <span>共 <span class="vi-in">tổng</span> <b id="sAll">0</b> 罐 lon</span>
+    </div>
+    <textarea id="copybox" hidden readonly></textarea>
+  </div>
+</div>
+
+<script>
+var KEY = 'headcalc-v2', OLD_KEY = 'headcalc-v1';
+var SAMPLE = {
+  name: '1號桌', head: 300, incl: 8, beer: 8, pct: 10, sample: true,
+  guests: [
+    { name: 'A1', extra: 3, food: '120+85+95' },
+    { name: 'A2', extra: 0, food: 599 },
+    { name: 'A3', extra: 5, food: 90 },
+    { name: 'A4', extra: 0, food: 1000 },
+    { name: 'A5', extra: 20, food: 800 }
+  ]
+};
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function blankGuests() { return [1, 2, 3, 4, 5].map(function (k) { return { name: 'A' + k, extra: 0, food: '' }; }); }
+
+// DB：這支手機上所有的桌子（每桌有自己的設定和客人）＋今天已結帳
+var DB;
+try { DB = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+if (!DB || !DB.tables || !DB.tables.length) {
+  var old;
+  try { old = JSON.parse(localStorage.getItem(OLD_KEY)); } catch (e) {}
+  var first = old && old.guests ? old : clone(SAMPLE);
+  first.id = uid(); first.name = first.name || '1號桌';
+  DB = { cur: first.id, tables: [first], closed: [] };
+}
+DB.closed = DB.closed || [];
+var S = findTable(DB.cur) || DB.tables[0];
+
+function findTable(id) { return DB.tables.filter(function (t) { return t.id === id; })[0]; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} }
+function num(v) { var n = parseFloat(String(v).replace(/,/g, '')); return isFinite(n) && n > 0 ? n : 0; }
+function r(n) { return Math.round(n * 10000) / 10000; }
+// 萬：最多兩位小數；全額：整數加千分位
+function w(n) { return r(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function full(n) { return Math.round(n * 10000).toLocaleString('en-US'); }
+
+// 點餐可打總數「300」或一道一道「120+85+95」
+function items(v) {
+  return String(v == null ? '' : v).replace(/＋/g, '+').replace(/[,\s]/g, '')
+    .split('+').map(num).filter(function (n) { return n > 0; });
+}
+function foodText(g) {
+  var it = items(g.food);
+  return it.length > 1 ? it.map(w).join('+') + '=' + w(r(it.reduce(function (a, b) { return a + b; }, 0))) : w(it[0] || 0);
+}
+
+function calc(g, t) {
+  t = t || S;
+  var head = num(t.head), beer = num(t.beer) * g.extra;
+  var foodBase = r(items(g.food).reduce(function (a, b) { return a + b; }, 0)), food = foodBase * (1 + num(t.pct) / 100);
+  return { head: head, beer: beer, foodBase: foodBase, food: food, total: r(head + beer + food) };
+}
+function tableTotal(t) { return r(t.guests.reduce(function (a, g) { return a + calc(g, t).total; }, 0)); }
+
+// 整間平均分攤：每人＝總額÷人數，可無條件進位到千（0.1 萬）或萬
+function splitInfo(t) {
+  var n = t.guests.length;
+  if (!t.split || !n) return null;
+  var total = tableTotal(t), per = total / n, unit = t.round === 'w' ? 1 : t.round === 'k' ? 0.1 : 0;
+  if (unit) per = Math.ceil(r(per / unit)) * unit;
+  per = r(per);
+  return { n: n, per: per, collect: r(per * n), extra: r(per * n - total) };
+}
+
+var list = document.getElementById('guests');
+
+function renderGuests() {
+  list.innerHTML = '';
+  S.guests.forEach(function (g, i) {
+    var el = document.createElement('div');
+    el.className = 'g';
+    el.innerHTML =
+      '<div class="g-top">' +
+        '<input class="g-name" id="name' + i + '" aria-label="客人名稱">' +
+        '<div class="g-sum" id="sum' + i + '"></div>' +
+        '<button class="del" type="button" aria-label="刪除這位">✕</button>' +
+      '</div>' +
+      '<div class="g-row">' +
+        '<div><div class="lbl">超喝（罐）<span class="vi">Bia thêm (lon)</span></div><div class="step">' +
+          '<button type="button" data-d="-1" aria-label="少一罐">－</button><input class="ex" id="ex' + i + '" inputmode="numeric" aria-label="超喝罐數">' +
+          '<button type="button" data-d="1" aria-label="多一罐">＋</button></div></div>' +
+        '<div><div class="lbl">點餐（萬，未加成）<span class="vi">Gọi món (chưa phụ thu)</span></div><div class="inp">' +
+          '<input id="food' + i + '" inputmode="decimal" placeholder="例 120+85"><button class="plus" type="button" aria-label="加一道">＋</button><i>萬</i></div></div>' +
+      '</div>' +
+      '<div class="g-break" id="br' + i + '"></div>';
+    var name = el.querySelector('.g-name');
+    name.value = g.name;
+    name.oninput = function () { g.name = name.value; touch(); };
+    var food = el.querySelector('#food' + i);
+    food.value = g.food || '';
+    food.oninput = function () { g.food = food.value; touch(); update(); };
+    // 手機數字鍵盤沒有「+」，用旁邊的按鈕補；mousedown 擋掉才不會收起鍵盤
+    var plus = el.querySelector('.plus');
+    plus.onmousedown = function (e) { e.preventDefault(); };
+    plus.onclick = function () {
+      var v = food.value.replace(/[+＋\s]+$/, '');
+      if (v) { food.value = v + '+'; food.oninput(); }
+      food.focus();
+      try { food.setSelectionRange(food.value.length, food.value.length); } catch (e) {}
+    };
+    // 超喝罐數：可以直接打數字，也可以按 ＋／－
+    var ex = el.querySelector('.ex');
+    ex.value = g.extra;
+    ex.oninput = function () { g.extra = Math.floor(num(ex.value)); touch(); update(); };
+    ex.onfocus = function () { ex.select(); };
+    ex.onblur = function () { ex.value = g.extra; };
+    el.querySelectorAll('[data-d]').forEach(function (b) {
+      b.onclick = function () { g.extra = Math.max(0, g.extra + +b.dataset.d); touch(); update(); };
+    });
+    el.querySelector('.del').onclick = function () { S.guests.splice(i, 1); touch(); renderGuests(); };
+    list.appendChild(el);
+  });
+  update();
+}
+
+function update() {
+  var total = 0, extra = 0, n = S.guests.length, incl = num(S.incl);
+  S.guests.forEach(function (g, i) {
+    var c = calc(g);
+    total += c.total; extra += g.extra;
+    var ex = document.getElementById('ex' + i);
+    if (document.activeElement !== ex) ex.value = g.extra;
+    document.getElementById('sum' + i).innerHTML = w(c.total) + '<small>萬</small>';
+    var parts = ['人頭 Phí <b>' + w(c.head) + '</b>'];
+    if (g.extra) parts.push('酒 Bia ' + g.extra + '×' + w(num(S.beer)) + '=<b>' + w(c.beer) + '</b>');
+    if (c.foodBase) parts.push('餐 Món ' + foodText(g) + '，+' + w(num(S.pct)) + '%=<b>' + w(c.food) + '</b>');
+    document.getElementById('br' + i).innerHTML = parts.join(' ＋ ');
+  });
+  total = r(total);
+  document.getElementById('total').innerHTML = w(total) + '<small>萬</small>';
+  document.getElementById('totalFull').textContent = full(total);
+  document.getElementById('sN').textContent = n;
+  document.getElementById('sIncl').textContent = w(n * incl);
+  document.getElementById('sExtra').textContent = extra;
+  document.getElementById('sAll').textContent = w(n * incl + extra);
+  document.getElementById('sample').hidden = !S.sample;
+  document.querySelectorAll('.chips[data-for]').forEach(function (c) {
+    c.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', num(S[c.dataset.for]) === +b.dataset.v); });
+  });
+  document.getElementById('setSum').textContent = w(num(S.head)) + '萬・含' + w(num(S.incl)) + '罐・超喝' + w(num(S.beer)) + '萬・餐+' + w(num(S.pct)) + '%';
+  var sp = splitInfo(S);
+  document.getElementById('split').checked = !!S.split;
+  document.getElementById('splitBody').hidden = !S.split;
+  document.querySelectorAll('#roundChips button').forEach(function (b) { b.classList.toggle('on', b.dataset.r === (S.round || 'none')); });
+  document.getElementById('splitRes').innerHTML = sp ?
+    sp.n + ' 人平分，每人 <b>' + w(sp.per) + '</b> 萬（' + full(sp.per) + '₫）' +
+    (sp.extra > 0 ? '<br><small>進位後共收 ' + w(sp.collect) + ' 萬，比總額多 ' + w(sp.extra) + ' 萬</small>' : '') : '';
+  var per = document.getElementById('perLine');
+  per.hidden = !sp;
+  if (sp) per.textContent = '平均每人 Mỗi người ' + w(sp.per) + '萬';
+  renderTabs();
+  save();
+}
+
+function touch() { S.sample = false; }
+
+// 桌子分頁：每個分頁顯示桌名和目前總額
+var tabsEl = document.getElementById('tabs');
+function renderTabs() {
+  tabsEl.innerHTML = '';
+  DB.tables.forEach(function (t) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tab' + (t === S ? ' on' : '');
+    b.innerHTML = '<b></b><span>' + w(tableTotal(t)) + '萬</span>';
+    b.querySelector('b').textContent = t.name || '未命名';
+    b.onclick = function () { switchTo(t.id); };
+    tabsEl.appendChild(b);
+  });
+  var nb = document.createElement('button');
+  nb.type = 'button'; nb.className = 'tab new';
+  nb.innerHTML = '＋ 開新桌<span>Mở bàn mới</span>';
+  nb.onclick = newTable;
+  tabsEl.appendChild(nb);
+}
+
+function loadTable() {
+  ['head', 'incl', 'beer', 'pct'].forEach(function (k) { document.getElementById(k).value = S[k]; });
+  document.getElementById('tname').value = S.name || '';
+  disarm(closeBtn); disarm(resetBtn);
+  renderGuests();
+  var on = tabsEl.querySelector('.tab.on');
+  if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+}
+
+function switchTo(id) {
+  var t = findTable(id);
+  if (!t) return;
+  S = t; DB.cur = t.id;
+  loadTable(); window.scrollTo(0, 0);
+}
+
+// 開新桌：沿用目前這桌的人頭費、啤酒、加成設定
+function newTable() {
+  var n = 1, names = DB.tables.map(function (t) { return t.name; });
+  while (names.indexOf(n + '號桌') >= 0) n++;
+  var t = { id: uid(), name: n + '號桌', head: S.head, incl: S.incl, beer: S.beer, pct: S.pct, guests: blankGuests() };
+  DB.tables.push(t);
+  switchTo(t.id);
+}
+
+['head', 'incl', 'beer', 'pct'].forEach(function (k) {
+  var el = document.getElementById(k);
+  el.oninput = function () { S[k] = el.value; touch(); update(); };
+});
+document.getElementById('tname').oninput = function () { S.name = this.value; renderTabs(); save(); };
+document.querySelectorAll('.chips[data-for]').forEach(function (c) {
+  c.querySelectorAll('button').forEach(function (b) {
+    b.onclick = function () { S[c.dataset.for] = +b.dataset.v; document.getElementById(c.dataset.for).value = b.dataset.v; touch(); update(); };
+  });
+});
+document.getElementById('split').onchange = function () { S.split = this.checked; touch(); update(); };
+document.querySelectorAll('#roundChips button').forEach(function (b) {
+  b.onclick = function () { S.round = b.dataset.r; touch(); update(); };
+});
+
+document.getElementById('add').onclick = function () {
+  S.guests.push({ name: 'A' + (S.guests.length + 1), extra: 0, food: '' });
+  touch(); renderGuests();
+  var f = document.getElementById('food' + (S.guests.length - 1));
+  if (f) f.scrollIntoView({ block: 'center' });
+};
+
+// 按鈕文字：中文＋越南文
+var T = {
+  reset: '🔄 清空這桌<span class="vi">Xóa bàn này</span>',
+  confirm: '再按一次清空<span class="vi">Nhấn lần nữa để xóa</span>',
+  close: '✓ 結帳關桌<span class="vi">Thanh toán</span>',
+  closeConfirm: '再按一次關桌<span class="vi">Nhấn lần nữa</span>',
+  clear: '清除全部<span class="vi">Xóa hết</span>',
+  clearConfirm: '再按一次清除<span class="vi">Nhấn lần nữa</span>',
+  copy: '📋 複製明細<span class="vi">Sao chép chi tiết</span>',
+  copied: '✓ 已複製<span class="vi">Đã sao chép</span>',
+  hold: '請長按複製<span class="vi">Nhấn giữ để sao chép</span>'
+};
+
+// 重要按鈕按兩次才生效：第一次變成「再按一次」，3 秒內沒按就恢復
+function twoTap(btn, normal, confirmText, action) {
+  btn._normal = normal;
+  btn.innerHTML = normal;
+  btn.onclick = function () {
+    if (!btn.classList.contains('warn')) {
+      btn.classList.add('warn'); btn.innerHTML = confirmText;
+      btn._timer = setTimeout(function () { disarm(btn); }, 3000);
+      return;
+    }
+    disarm(btn);
+    action();
+  };
+}
+function disarm(btn) { clearTimeout(btn._timer); btn.classList.remove('warn'); btn.innerHTML = btn._normal; }
+
+var resetBtn = document.getElementById('reset'), closeBtn = document.getElementById('close');
+
+// 清空這桌：保留桌名和設定
+twoTap(resetBtn, T.reset, T.confirm, function () {
+  S.sample = false;
+  S.guests = blankGuests();
+  renderGuests(); window.scrollTo(0, 0);
+});
+
+// 結帳關桌：這桌移到「今天已結帳」，可以再複製明細或還原
+twoTap(closeBtn, T.close, T.closeConfirm, function () {
+  var d = new Date();
+  DB.closed.unshift({ table: S, total: tableTotal(S), time: ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) });
+  DB.tables.splice(DB.tables.indexOf(S), 1);
+  if (!DB.tables.length) {
+    DB.tables.push({ id: uid(), name: '1號桌', head: S.head, incl: S.incl, beer: S.beer, pct: S.pct, guests: blankGuests() });
+  }
+  renderClosed();
+  switchTo(DB.tables[0].id);
+});
+
+var closedSec = document.getElementById('closedSec'), closedList = document.getElementById('closedList');
+function renderClosed() {
+  closedSec.hidden = !DB.closed.length;
+  closedList.innerHTML = '';
+  var sum = 0;
+  DB.closed.forEach(function (c, i) {
+    sum += c.total;
+    var row = document.createElement('div');
+    row.className = 'c-row';
+    row.innerHTML = '<div class="c-name"><span></span><small>' + c.time + '・' + c.table.guests.length + ' 人</small></div>' +
+      '<div class="c-total">' + w(c.total) + '萬</div>' +
+      '<button type="button" data-a="copy">複製</button><button type="button" data-a="back">還原</button>';
+    row.querySelector('.c-name span').textContent = c.table.name || '未命名';
+    var cb = row.querySelector('[data-a=copy]');
+    cb.onclick = function () { copyText(detail(c.table), cb, '複製', '✓'); };
+    row.querySelector('[data-a=back]').onclick = function () {
+      DB.closed.splice(i, 1);
+      DB.tables.push(c.table);
+      renderClosed();
+      switchTo(c.table.id);
+    };
+    closedList.appendChild(row);
+  });
+  document.getElementById('closedSum').innerHTML = '已結帳 ' + DB.closed.length + ' 桌，合計 <b>' + w(r(sum)) + '萬</b>（' + full(r(sum)) + '₫）';
+  save();
+}
+twoTap(document.getElementById('clearClosed'), T.clear, T.clearConfirm, function () { DB.closed = []; renderClosed(); });
+
+function detail(t) {
+  t = t || S;
+  var n = t.guests.length, total = 0, lines = [];
+  lines.push('【' + (t.name || '未命名') + '】');
+  lines.push('人頭 Phí ' + w(num(t.head)) + '萬 ×' + n + '人 người（含啤酒 bia bao gồm ' + w(n * num(t.incl)) + ' 罐 lon）');
+  lines.push('超喝 Bia thêm ' + w(num(t.beer)) + '萬/罐 lon｜餐點 Phụ thu đồ ăn +' + w(num(t.pct)) + '%');
+  lines.push('');
+  t.guests.forEach(function (g) {
+    var c = calc(g, t); total += c.total;
+    var p = ['人頭' + w(c.head)];
+    if (g.extra) p.push('超喝' + g.extra + '×' + w(num(t.beer)));
+    if (c.foodBase) p.push('餐' + foodText(g) + '，+' + w(num(t.pct)) + '%');
+    lines.push((g.name || '客人') + '：' + w(c.total) + '萬 = ' + full(c.total) + '₫（' + p.join('＋') + '）');
+  });
+  lines.push('');
+  lines.push('總額 Tổng cộng：' + w(total) + '萬 = ' + full(total) + '₫');
+  var sp = splitInfo(t);
+  if (sp) {
+    lines.push('平均分攤 Chia đều：' + sp.n + '人，每人 Mỗi người ' + w(sp.per) + '萬 = ' + full(sp.per) + '₫');
+    if (sp.extra > 0) lines.push('（進位後共收 ' + w(sp.collect) + '萬 = ' + full(sp.collect) + '₫）');
+  }
+  return lines.join('\n');
+}
+
+var copyBtn = document.getElementById('copy'), box = document.getElementById('copybox');
+function copyText(t, btn, normal, doneText) {
+  function done() { box.hidden = true; btn.innerHTML = doneText; setTimeout(function () { btn.innerHTML = normal; }, 1500); }
+  function fallback() { box.hidden = false; box.value = t; box.focus(); box.select(); if (btn === copyBtn) btn.innerHTML = T.hold; }
+  try {
+    navigator.clipboard.writeText(t).then(done, fallback);
+  } catch (e) { fallback(); }
+}
+copyBtn.innerHTML = T.copy;
+copyBtn.onclick = function () { copyText(detail(), copyBtn, T.copy, T.copied); };
+
+// 整桌設定平常收起來（標題列顯示目前設定），展開與否記在這支手機
+var setBox = document.getElementById('setBox');
+setBox.open = !!DB.setOpen;
+setBox.addEventListener('toggle', function () { DB.setOpen = setBox.open; save(); });
+
+// 打字中（不含勾選框）加上 typing，讓手機底部列先藏起來
+document.addEventListener('focusin', function (e) {
+  if (e.target.matches('input:not([type=checkbox])')) document.body.classList.add('typing');
+});
+document.addEventListener('focusout', function () {
+  setTimeout(function () {
+    var a = document.activeElement;
+    if (!a || !a.matches('input:not([type=checkbox])')) document.body.classList.remove('typing');
+  }, 0);
+});
+
+renderClosed();
+loadTable();
+</script>
+
+<script>
+// 離線版：註冊 sw.js，第一次打開後整個網頁存在手機裡，沒網路也能開
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
